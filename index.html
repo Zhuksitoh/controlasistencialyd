@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<base target="_top">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Control Asistencia Operativa · Demo Portafolio</title>
@@ -87,9 +86,7 @@
   table { border-collapse:collapse; width:100%; font-size:12px; }
   th { background:var(--azul); color:#fff; text-align:left; padding:6px 8px; white-space:nowrap; position:sticky; top:0; z-index:2; }
   td { padding:6px 8px; border-bottom:1px solid #eee; }
-  
   tr.tot td { font-weight:bold; background:#dce6f1; border-top:2px solid var(--azul); position:static !important; }
-  
   .num { text-align:right; }
   .center { text-align:center; }
   .badge-reincidente {
@@ -166,9 +163,9 @@
       <span class="badge-demo">Demo Portafolio</span>
     </div>
     <div class="filtros">
-      <label>Fecha <input type="date" id="fecha"></label>
-      <label>Hub <select id="hub"><option>TODOS</option></select></label>
-      <label>Tipo <select id="tipoFiltro">
+      <label>Fecha <input type="date" id="fecha" onchange="cargar()"></label>
+      <label>Hub <select id="hub" onchange="cargar()"><option>TODOS</option></select></label>
+      <label>Tipo <select id="tipoFiltro" onchange="cargar()">
         <option value="TODOS">TODOS</option>
         <option value="TITULAR">TITULARES</option>
         <option value="SPOT">SPOTS</option>
@@ -181,7 +178,103 @@
   <div class="estado" id="estado">Cargando…</div>
 </div>
 <main><div id="contenido"><div class="aviso">Cargando…</div></div></main>
+
 <script>
+const CFG = {
+  DIAS: 6,
+  HUB_TODOS: 'TODOS',
+  HUB_NO_DECL: 'NO DECLARADO',
+  SIN_PROV: 'SIN PROVEEDOR',
+  NO_NOMINA: 'NO EN NÓMINA'
+};
+
+const DEMO_NOMINA_RAW = [
+  ['76111222-3', 'Logística Valle Central SpA', 'Matías Rojas Soto', '18234567-8', 'TITULAR', 'HUB NORTE', 'Motos'],
+  ['76111222-3', 'Logística Valle Central SpA', 'Camila Valdés Díaz', '19345678-9', 'TITULAR', 'HUB NORTE', 'Motos'],
+  ['76111222-3', 'Logística Valle Central SpA', 'Diego Morales Peña', '20456789-0', 'TITULAR', 'HUB NORTE', 'Barridos'],
+  ['76111222-3', 'Logística Valle Central SpA', 'Valentina Silva Castro', '21567890-1', 'SPOT', 'HUB NORTE', 'Motos'],
+  ['76111222-3', 'Logística Valle Central SpA', 'Sebastián Núñez León', '17678901-2', 'TITULAR', 'HUB SUR', 'Motos'],
+  ['76333444-5', 'Transportes Cordillera Ltda.', 'Felipe Araya Muñoz', '18789012-3', 'TITULAR', 'HUB SUR', 'Motos'],
+  ['76333444-5', 'Transportes Cordillera Ltda.', 'Francisca Torres Vega', '19890123-4', 'TITULAR', 'HUB SUR', 'Barridos'],
+  ['76333444-5', 'Transportes Cordillera Ltda.', 'Ignacio Herrera Campos', '20901234-5', 'TITULAR', 'HUB SUR', 'Motos'],
+  ['76333444-5', 'Transportes Cordillera Ltda.', 'Constanza Reyes Flores', '21012345-6', 'SPOT', 'HUB CENTRO', 'Motos'],
+  ['76555666-7', 'Rutas del Pacífico E.I.R.L.', 'Rodrigo Contreras Gil', '16123456-7', 'TITULAR', 'HUB CENTRO', 'Motos'],
+  ['76555666-7', 'Rutas del Pacífico E.I.R.L.', 'Daniela Fuentes Ortiz', '17234567-8', 'TITULAR', 'HUB CENTRO', 'Motos'],
+  ['76555666-7', 'Rutas del Pacífico E.I.R.L.', 'Cristóbal Pino Ruiz', '18345678-9', 'TITULAR', 'HUB CENTRO', 'Barridos'],
+  ['76555666-7', 'Rutas del Pacífico E.I.R.L.', 'Fernanda Lagos Vidal', '19456789-0', 'TITULAR', 'HUB NORTE', 'Motos'],
+  ['76555666-7', 'Rutas del Pacífico E.I.R.L.', 'Gonzalo Espinoza Bravo', '20567890-1', 'SPOT', 'HUB SUR', 'Motos']
+];
+
+const DEMO_RANGOS_RAW = [
+  ['HUB NORTE', 'RLYD001', 'RLYD150'],
+  ['HUB CENTRO', 'RLYD151', 'RLYD300'],
+  ['HUB SUR', 'RLYD301', 'RLYD450']
+];
+
+const DEMO_EXTRACTO_RAW = [
+  // Semana previa (para cálculo de reincidencias)
+  ['03/12/2026', '182345678', 'RLYD010', 'HUB NORTE', '03/12/2026 09:45:12', 'DL', 118],
+  ['03/12/2026', '193456789', 'RLYD011', 'HUB NORTE', '03/12/2026 10:02:30', 'DL', 124],
+  ['03/12/2026', '204567890', 'RLYD012', 'HUB NORTE', '03/12/2026 10:15:44', 'DL', 95],
+  ['03/12/2026', '176789012', 'RLYD305', 'HUB SUR', '03/12/2026 09:58:10', 'DL', 130],
+  ['03/12/2026', '187890123', 'RLYD310', 'HUB SUR', '03/12/2026 10:10:05', 'DL', 115],
+  ['03/12/2026', '198901234', 'RLYD311', 'HUB SUR', '03/12/2026 10:22:18', 'DL', 88],
+  ['03/12/2026', '161234567', 'RLYD160', 'HUB CENTRO', '03/12/2026 10:40:12', 'DL', 102],
+  ['03/12/2026', '229998887', 'RLYD045', 'HUB NORTE', '03/12/2026 10:18:33', 'DL', 112],
+
+  ['04/12/2026', '182345678', 'RLYD010', 'HUB NORTE', '04/12/2026 09:45:12', 'DL', 118],
+  ['04/12/2026', '193456789', 'RLYD011', 'HUB NORTE', '04/12/2026 10:02:30', 'DL', 124],
+  ['04/12/2026', '204567890', 'RLYD012', 'HUB NORTE', '04/12/2026 10:15:44', 'DL', 95],
+  ['04/12/2026', '176789012', 'RLYD305', 'HUB SUR', '04/12/2026 09:58:10', 'DL', 130],
+  ['04/12/2026', '187890123', 'RLYD310', 'HUB SUR', '04/12/2026 10:10:05', 'DL', 115],
+  ['04/12/2026', '198901234', 'RLYD311', 'HUB SUR', '04/12/2026 10:22:18', 'DL', 88],
+  ['04/12/2026', '209012345', 'RLYD312', 'HUB SUR', '04/12/2026 10:35:00', 'DL', 108],
+  ['04/12/2026', '172345678', 'RLYD161', 'HUB CENTRO', '04/12/2026 10:50:21', 'DL', 98],
+  ['04/12/2026', '229998887', 'RLYD045', 'HUB NORTE', '04/12/2026 10:18:33', 'DL', 112],
+  ['04/12/2026', '238887776', 'RLYD180', 'HUB CENTRO', '04/12/2026 10:29:47', 'DL', 105],
+
+  // Semana actual desde Lunes 07/12/2026 hasta Jueves 10/12/2026
+  ['07/12/2026', '182345678', 'RLYD010', 'HUB NORTE', '07/12/2026 09:45:12', 'DL', 118],
+  ['07/12/2026', '193456789', 'RLYD011', 'HUB NORTE', '07/12/2026 10:02:30', 'DL', 124],
+  ['07/12/2026', '204567890', 'RLYD012', 'HUB NORTE', '07/12/2026 10:15:44', 'DL', 95],
+  ['07/12/2026', '176789012', 'RLYD305', 'HUB SUR', '07/12/2026 09:58:10', 'DL', 130],
+  ['07/12/2026', '187890123', 'RLYD310', 'HUB SUR', '07/12/2026 10:10:05', 'DL', 115],
+  ['07/12/2026', '198901234', 'RLYD311', 'HUB SUR', '07/12/2026 10:22:18', 'DL', 88],
+  ['07/12/2026', '209012345', 'RLYD312', 'HUB SUR', '07/12/2026 10:35:00', 'DL', 108],
+  ['07/12/2026', '161234567', 'RLYD160', 'HUB CENTRO', '07/12/2026 10:40:12', 'DL', 102],
+  ['07/12/2026', '183456789', 'RLYD162', 'HUB CENTRO', '07/12/2026 11:05:00', 'DL', 82],
+  ['07/12/2026', '229998887', 'RLYD045', 'HUB NORTE', '07/12/2026 10:18:33', 'DL', 112],
+
+  ['08/12/2026', '182345678', 'RLYD010', 'HUB NORTE', '08/12/2026 09:45:12', 'DL', 118],
+  ['08/12/2026', '193456789', 'RLYD011', 'HUB NORTE', '08/12/2026 10:02:30', 'DL', 124],
+  ['08/12/2026', '204567890', 'RLYD012', 'HUB NORTE', '08/12/2026 10:15:44', 'DL', 95],
+  ['08/12/2026', '176789012', 'RLYD305', 'HUB SUR', '08/12/2026 09:58:10', 'DL', 130],
+  ['08/12/2026', '187890123', 'RLYD310', 'HUB SUR', '08/12/2026 10:10:05', 'DL', 115],
+  ['08/12/2026', '198901234', 'RLYD311', 'HUB SUR', '08/12/2026 10:22:18', 'DL', 88],
+  ['08/12/2026', '172345678', 'RLYD161', 'HUB CENTRO', '08/12/2026 10:50:21', 'DL', 98],
+  ['08/12/2026', '229998887', 'RLYD045', 'HUB NORTE', '08/12/2026 10:18:33', 'DL', 112],
+
+  ['09/12/2026', '182345678', 'RLYD010', 'HUB NORTE', '09/12/2026 09:45:12', 'DL', 118],
+  ['09/12/2026', '193456789', 'RLYD011', 'HUB NORTE', '09/12/2026 10:02:30', 'DL', 124],
+  ['09/12/2026', '204567890', 'RLYD012', 'HUB NORTE', '09/12/2026 10:15:44', 'DL', 95],
+  ['09/12/2026', '176789012', 'RLYD305', 'HUB SUR', '09/12/2026 09:58:10', 'DL', 130],
+  ['09/12/2026', '187890123', 'RLYD310', 'HUB SUR', '09/12/2026 10:10:05', 'DL', 115],
+  ['09/12/2026', '198901234', 'RLYD311', 'HUB SUR', '09/12/2026 10:22:18', 'DL', 88],
+  ['09/12/2026', '229998887', 'RLYD045', 'HUB NORTE', '09/12/2026 10:18:33', 'DL', 112],
+  ['09/12/2026', '238887776', 'RLYD180', 'HUB CENTRO', '09/12/2026 10:29:47', 'DL', 105],
+
+  ['10/12/2026', '182345678', 'RLYD010', 'HUB NORTE', '10/12/2026 09:45:12', 'DL', 118],
+  ['10/12/2026', '193456789', 'RLYD011', 'HUB NORTE', '10/12/2026 10:02:30', 'DL', 124],
+  ['10/12/2026', '204567890', 'RLYD012', 'HUB NORTE', '10/12/2026 10:15:44', 'DL', 95],
+  ['10/12/2026', '176789012', 'RLYD305', 'HUB SUR', '10/12/2026 09:58:10', 'DL', 130],
+  ['10/12/2026', '187890123', 'RLYD310', 'HUB SUR', '10/12/2026 10:10:05', 'DL', 115],
+  ['10/12/2026', '198901234', 'RLYD311', 'HUB SUR', '10/12/2026 10:22:18', 'DL', 88],
+  ['10/12/2026', '209012345', 'RLYD312', 'HUB SUR', '10/12/2026 10:35:00', 'DL', 108],
+  ['10/12/2026', '161234567', 'RLYD160', 'HUB CENTRO', '10/12/2026 10:40:12', 'DL', 102],
+  ['10/12/2026', '229998887', 'RLYD045', 'HUB NORTE', '10/12/2026 10:18:33', 'DL', 112],
+  ['10/12/2026', '238887776', 'RLYD180', 'HUB CENTRO', '10/12/2026 10:29:47', 'DL', 105]
+];
+
 const $ = id => document.getElementById(id);
 const pct = v => v === null || v === undefined || isNaN(v) ? '-' : Math.round(v * 100) + '%';
 const num = v => Number(v || 0).toLocaleString('es-CL');
@@ -189,10 +282,386 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const etiqueta = d => String(d || '').slice(8) + '/' + String(d || '').slice(5, 7);
 const formatoFecha = f => {
   if (!f) return '';
-  const p = f.split('-');
-  if (p.length === 3) return `${p[2]}/${p[1]}/${p[0]}`;
-  return f;
+  const p = String(f).split('-');
+  return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : f;
 };
+
+function fechaKeyDe(v) {
+  if (!v) return '2026-12-10';
+  const s = String(v).trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return s.slice(0, 10);
+}
+
+function normRut(v) {
+  return String(v || '').replace(/[^0-9kK]/g, '').toUpperCase();
+}
+
+function numRuta(v) {
+  const m = String(v || '').match(/\d+/);
+  return m ? parseInt(m[0], 10) : null;
+}
+
+function rutaNorm(v) {
+  const n = numRuta(v);
+  return n === null ? String(v).trim().toUpperCase() : 'RLYD' + String(n).padStart(3, '0');
+}
+
+function normalizarClas(rawClas) {
+  const c = String(rawClas || '').trim().toUpperCase();
+  if (c.includes('SPOT')) return 'SPOT';
+  if (c.includes('BARRIDO')) return 'BARRIDO';
+  return 'TITULAR';
+}
+
+function normalizarOp(rawOp) {
+  const op = String(rawOp || '').trim().toUpperCase();
+  if (op.includes('BARRIDO')) return 'BARRIDO';
+  return op || 'MOTOS';
+}
+
+function ventana(fechaFin) {
+  const [y, m, d] = fechaFin.split('-').map(Number);
+  const base = new Date(y, m - 1, d, 12, 0, 0);
+  const out = [];
+  for (let i = CFG.DIAS - 1; i >= 0; i--) {
+    const dt = new Date(base);
+    dt.setDate(dt.getDate() - i);
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    out.push(`${yyyy}-${mm}-${dd}`);
+  }
+  return out;
+}
+
+function semanaIsoClave(fechaStr) {
+  const [y, m, d] = fechaStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function construirContextoDemo() {
+  const rangos = DEMO_RANGOS_RAW.map(([hub, desde, hasta]) => ({
+    hub: String(hub).trim().toUpperCase(),
+    desde: numRuta(desde),
+    hasta: numRuta(hasta)
+  }));
+
+  const provNombres = {};
+  const mapaNom = {};
+  DEMO_NOMINA_RAW.forEach(([provRutRaw, provNomRaw, nombre, rutRaw, clasRaw, hubRaw, opRaw]) => {
+    const provRut = normRut(provRutRaw);
+    const provNom = String(provNomRaw || '').trim();
+    if (provRut && provNom && !provNombres[provRut]) provNombres[provRut] = provNom;
+    const rut = normRut(rutRaw);
+    if (!rut || mapaNom[rut]) return;
+    mapaNom[rut] = {
+      rut,
+      nombre: String(nombre || ''),
+      hub: String(hubRaw || '').trim().toUpperCase() || CFG.HUB_NO_DECL,
+      clas: normalizarClas(clasRaw),
+      op: normalizarOp(opRaw),
+      prov: provRut || CFG.SIN_PROV
+    };
+  });
+
+  const mapaQuery = {};
+  DEMO_EXTRACTO_RAW.forEach(([diaRaw, rutRaw, rutaRaw, _hub, salidaRaw, _ev, osRaw]) => {
+    const dia = fechaKeyDe(diaRaw);
+    const rut = normRut(rutRaw);
+    const ruta = rutaNorm(rutaRaw);
+    const salida = String(salidaRaw || '').trim() !== '';
+    const os = Number(osRaw) || 0;
+    if (!rut || !ruta) return;
+    const k = dia + '|' + ruta;
+    if (!mapaQuery[k]) {
+      mapaQuery[k] = { dia, rut, ruta, salida, os };
+    } else {
+      if (os > mapaQuery[k].os) mapaQuery[k].os = os;
+      if (salida && !mapaQuery[k].salida) mapaQuery[k].salida = true;
+    }
+  });
+
+  const nomina = Object.values(mapaNom);
+  const nomMap = Object.fromEntries(nomina.map(e => [e.rut, e]));
+  const query = Object.values(mapaQuery);
+  return { nomina, nomMap, query, rangos, provNombres };
+}
+
+function hubDeRuta(ruta, rangos) {
+  const n = numRuta(ruta);
+  const r = rangos.find(x => n !== null && n >= x.desde && n <= x.hasta);
+  return r && r.hub ? r.hub : CFG.HUB_NO_DECL;
+}
+
+function evaluar(dia, hub, tipoFiltro, ctx) {
+  const { nomina, nomMap, query, rangos, provNombres } = ctx;
+  const okHub = h => hub === CFG.HUB_TODOS || ((h || CFG.HUB_NO_DECL) === hub);
+  const okTipo = (clas, op) => {
+    if (tipoFiltro === 'TODOS') return true;
+    if (tipoFiltro === 'BARRIDO') return clas === 'BARRIDO' || op === 'BARRIDO';
+    if (tipoFiltro === 'SPOT') return clas === 'SPOT';
+    if (tipoFiltro === 'TITULAR') return clas === 'TITULAR' && op !== 'BARRIDO';
+    return true;
+  };
+
+  const ultimaRutaPorRut = {};
+  query.forEach(q => {
+    if (q && q.rut && q.ruta) ultimaRutaPorRut[q.rut] = q.ruta;
+  });
+
+  const qd = query.filter(q => q.dia === dia);
+  if (!qd.length) return { dia, operativo: false };
+
+  const salidas = qd.filter(q => q.salida);
+  const salPorRut = {};
+  salidas.forEach(s => {
+    (salPorRut[s.rut] = salPorRut[s.rut] || []).push(s);
+  });
+
+  const nomF = nomina.filter(e => e.clas !== 'SPOT' && okHub(e.hub) && okTipo(e.clas, e.op));
+  const asistNom = nomF.filter(e => salPorRut[e.rut]);
+  const ausentes = nomF.filter(e => !salPorRut[e.rut]);
+
+  const ausentesTitulares = ausentes.filter(e => e.clas === 'TITULAR' && e.op !== 'BARRIDO').length;
+  const ausentesBarridos = ausentes.filter(e => e.clas === 'BARRIDO' || e.op === 'BARRIDO').length;
+
+  const rutasFuera = salidas
+    .filter(s => !nomMap[s.rut])
+    .map(s => ({
+      ruta: s.ruta,
+      rut: s.rut,
+      os: s.os,
+      hub: hubDeRuta(s.ruta, rangos),
+      nombre: '(no está en nómina)'
+    }))
+    .filter(s => okHub(s.hub));
+
+  const fueraPorRut = {};
+  rutasFuera.forEach(s => {
+    const g = fueraPorRut[s.rut] || (fueraPorRut[s.rut] = { rut: s.rut, nombre: s.nombre, hub: s.hub, rutas: [], os: 0 });
+    g.rutas.push(s.ruta);
+    g.os += s.os;
+  });
+  const fueraRuts = Object.keys(fueraPorRut).length;
+
+  const rutasNom = salidas
+    .filter(s => {
+      if (!nomMap[s.rut]) return false;
+      const e = nomMap[s.rut];
+      return e.clas !== 'SPOT' && okHub(e.hub) && okTipo(e.clas, e.op);
+    })
+    .map(s => ({ ruta: s.ruta, rut: s.rut, os: s.os, hub: nomMap[s.rut].hub, nombre: nomMap[s.rut].nombre }));
+
+  const todasRutasSalidas = [
+    ...rutasNom,
+    ...(tipoFiltro === 'TODOS' ? rutasFuera : [])
+  ];
+
+  const osNomina = rutasNom.reduce((a, r) => a + (r.os || 0), 0);
+  const osFuera = tipoFiltro === 'TODOS' ? rutasFuera.reduce((a, r) => a + (r.os || 0), 0) : 0;
+  const osRealTotal = todasRutasSalidas.reduce((sum, r) => sum + (r.os || 0), 0);
+  const promRuta = todasRutasSalidas.length ? osRealTotal / todasRutasSalidas.length : 0;
+
+  const qNomina = nomF.length;
+  const asistNomN = asistNom.length;
+  const totalAsist = asistNomN + fueraRuts;
+  const trazabilidad = totalAsist ? asistNomN / totalAsist : 0;
+  const noTrazable = totalAsist ? fueraRuts / totalAsist : 0;
+
+  const provMap = {};
+  nomF.forEach(e => {
+    const provKey = e.prov;
+    if (!provMap[provKey]) {
+      provMap[provKey] = { nombre: provNombres[provKey] || provKey, qTit: 0, qBar: 0, qTot: 0, asistTot: 0 };
+    }
+    const g = provMap[provKey];
+    const asistio = !!salPorRut[e.rut];
+    if (e.clas === 'BARRIDO' || e.op === 'BARRIDO') g.qBar++;
+    else g.qTit++;
+    g.qTot = g.qTit + g.qBar;
+    if (asistio) g.asistTot++;
+  });
+
+  const proveedores = Object.values(provMap).map(g => ({
+    nombre: g.nombre,
+    q: g.qTot,
+    asistieron: g.asistTot,
+    ausentes: g.qTot - g.asistTot,
+    pct: g.qTot ? g.asistTot / g.qTot : 0,
+    titulares: g.qTit,
+    spots: 0,
+    barridos: g.qBar
+  })).sort((a, b) => b.pct - a.pct);
+
+  return {
+    dia,
+    operativo: true,
+    kpi: {
+      qNomina,
+      asistieron: asistNomN,
+      ausentes: ausentes.length,
+      ausentesTitulares,
+      ausentesSpots: 0,
+      ausentesBarridos,
+      pct: qNomina ? asistNomN / qNomina : 0,
+      fuera: fueraRuts,
+      totalAsist,
+      trazabilidad,
+      noTrazable,
+      osNomina,
+      osFuera,
+      osTotal: osRealTotal,
+      osPorAsistente: asistNomN ? Math.round((osNomina / asistNomN) * 10) / 10 : 0
+    },
+    proveedores,
+    productividad: {
+      promedio: Math.round(promRuta * 10) / 10,
+      rutas: todasRutasSalidas.map(r => ({
+        ruta: r.ruta,
+        hub: r.hub || CFG.HUB_NO_DECL,
+        rut: r.rut,
+        nombre: r.nombre,
+        os: r.os || 0,
+        vsProm: promRuta ? (r.os || 0) / promRuta : 0
+      }))
+    },
+    fuera: Object.values(fueraPorRut)
+      .map(g => ({ rut: g.rut, nombre: g.nombre, hub: g.hub, rutas: g.rutas.join(', '), os: g.os || 0 }))
+      .sort((a, b) => b.os - a.os),
+    ausentes: ausentes
+      .map(e => ({
+        rut: e.rut,
+        nombre: e.nombre,
+        hub: e.hub || CFG.HUB_NO_DECL,
+        clas: e.clas,
+        op: e.op,
+        ruta: ultimaRutaPorRut[e.rut] || '-',
+        prov: provNombres[e.prov] || e.prov
+      }))
+      .sort((a, b) => a.hub.localeCompare(b.hub) || a.nombre.localeCompare(b.nombre))
+  };
+}
+
+function calcularReincidenciasHistoricas(ctx, hub, tipoFiltro) {
+  const diasUnicos = [...new Set(ctx.query.map(q => q.dia))].sort();
+  const mapProveedoresSemanas = {};
+  diasUnicos.forEach(dia => {
+    const numSemana = semanaIsoClave(dia);
+    const ev = evaluar(dia, hub, tipoFiltro, ctx);
+    if (ev && ev.operativo && ev.proveedores) {
+      ev.proveedores.forEach(p => {
+        if (p.nombre !== CFG.NO_NOMINA) {
+          if (!mapProveedoresSemanas[p.nombre]) mapProveedoresSemanas[p.nombre] = {};
+          if (!mapProveedoresSemanas[p.nombre][numSemana]) {
+            mapProveedoresSemanas[p.nombre][numSemana] = { totalQ: 0, totalAsist: 0 };
+          }
+          mapProveedoresSemanas[p.nombre][numSemana].totalQ += p.q;
+          mapProveedoresSemanas[p.nombre][numSemana].totalAsist += p.asistieron;
+        }
+      });
+    }
+  });
+  const resultado = {};
+  for (const prov in mapProveedoresSemanas) {
+    const semanasOrdenadas = Object.keys(mapProveedoresSemanas[prov]).sort();
+    let racha = 0;
+    for (let i = semanasOrdenadas.length - 1; i >= 0; i--) {
+      const dSem = mapProveedoresSemanas[prov][semanasOrdenadas[i]];
+      const pctSem = dSem.totalQ ? dSem.totalAsist / dSem.totalQ : 1;
+      if (pctSem < 0.8) racha++;
+      else break;
+    }
+    resultado[prov] = racha;
+  }
+  return resultado;
+}
+
+function construirDatosDemo(fecha, hub, tipoFiltro) {
+  const ctx = construirContextoDemo();
+  const hubs = [...new Set([...ctx.rangos.map(r => r.hub), ...ctx.nomina.map(e => e.hub), CFG.HUB_NO_DECL])]
+    .filter(Boolean).sort();
+  const limites = {
+    min: '2026-12-07',
+    max: '2026-12-10'
+  };
+  const fechaValida = fecha || limites.max;
+  const dia = evaluar(fechaValida, hub, tipoFiltro, ctx);
+
+  const porHub = (hub === CFG.HUB_TODOS ? hubs : [hub]).map(h => {
+    const e = evaluar(fechaValida, h, tipoFiltro, ctx);
+    return e.operativo
+      ? { hub: h, flota: e.kpi.qNomina, asistieron: e.kpi.asistieron, asistentes: e.kpi.totalAsist }
+      : { hub: h, flota: 0, asistieron: 0, asistentes: 0 };
+  }).filter(x => x.flota || x.asistentes);
+
+  const tendencia = ventana(fechaValida).map(d => {
+    const e = evaluar(d, hub, tipoFiltro, ctx);
+    return e.operativo
+      ? { dia: d, operativo: true, qNomina: e.kpi.qNomina, asistieron: e.kpi.asistieron, ausentes: e.kpi.ausentes, pct: e.kpi.pct }
+      : { dia: d, operativo: false };
+  });
+
+  const conteoFaltasPorCourier = {};
+  const incumplimientoProveedoresSemana = {};
+  ventana(fechaValida).forEach(d => {
+    const evD = evaluar(d, hub, tipoFiltro, ctx);
+    if (evD && evD.operativo) {
+      (evD.ausentes || []).forEach(aus => {
+        if (aus.clas === 'TITULAR' || aus.clas === 'BARRIDO' || aus.op === 'BARRIDO') {
+          const key = aus.rut + '|' + aus.nombre + '|' + aus.prov;
+          conteoFaltasPorCourier[key] = (conteoFaltasPorCourier[key] || 0) + 1;
+        }
+      });
+      (evD.proveedores || []).forEach(p => {
+        if (p.nombre !== CFG.NO_NOMINA) {
+          if (!incumplimientoProveedoresSemana[p.nombre]) {
+            incumplimientoProveedoresSemana[p.nombre] = { totalQ: 0, totalAsist: 0 };
+          }
+          incumplimientoProveedoresSemana[p.nombre].totalQ += p.q;
+          incumplimientoProveedoresSemana[p.nombre].totalAsist += p.asistieron;
+        }
+      });
+    }
+  });
+
+  const rankingFaltas = Object.entries(conteoFaltasPorCourier).map(([k, faltas]) => {
+    const [rut, nombre, prov] = k.split('|');
+    return { rut, nombre, prov, faltas };
+  }).sort((a, b) => b.faltas - a.faltas).slice(0, 5);
+
+  const reincidenciasHistoricas = calcularReincidenciasHistoricas(ctx, hub, tipoFiltro);
+  const alertasProveedores = Object.entries(incumplimientoProveedoresSemana).map(([nombre, datos]) => {
+    const pctSemana = datos.totalQ ? datos.totalAsist / datos.totalQ : 1;
+    return {
+      nombre,
+      pctSemana,
+      ausentes: datos.totalQ - datos.totalAsist,
+      reincidencias: reincidenciasHistoricas[nombre] || 1
+    };
+  }).filter(p => p.pctSemana < 0.8 && p.ausentes >= 0).sort((a, b) => a.pctSemana - b.pctSemana);
+
+  return {
+    fecha: fechaValida,
+    hub,
+    tipoFiltro,
+    hubs,
+    limites,
+    porHub,
+    rankingFaltas,
+    alertasProveedores,
+    actualizado: 'Demo estática · Datos ficticios',
+    ...dia,
+    tendencia
+  };
+}
+
 let datosCache = null;
 let filtroRutaEstado = 'TODOS';
 
@@ -211,16 +680,11 @@ const variacion = v => {
 };
 
 function cargar() {
-  $('contenido').innerHTML = '<div class="aviso">Cargando…</div>';
-  google.script.run
-    .withSuccessHandler(d => {
-      datosCache = d;
-      renderGlobal();
-    })
-    .withFailureHandler(err => {
-      $('contenido').innerHTML = '<div class="aviso">No se pudo cargar: ' + esc(err.message) + '</div>';
-    })
-    .datosPanel($('fecha').value, $('hub').value, $('tipoFiltro').value);
+  const fechaActual = $('fecha').value || '2026-12-10';
+  const hubActual = $('hub').value || 'TODOS';
+  const tipoActual = $('tipoFiltro').value || 'TODOS';
+  datosCache = construirDatosDemo(fechaActual, hubActual, tipoActual);
+  renderGlobal();
 }
 
 function cambiarFiltroAusentes(val) {
@@ -233,26 +697,9 @@ function kpi(t, v, s, c, extra = '') {
 }
 
 function tablaProveedor(titulo, cols, filas, tot) {
-  const head = cols.map((c, i) => {
-    let cls = '';
-    if (i >= 1 && i <= 4) cls = 'center';
-    else if (i === 5) cls = 'center';
-    return `<th class="${cls}">${esc(c)}</th>`;
-  }).join('');
-  const body = (filas || []).map(r => {
-    return '<tr>' + (r || []).map((c, i) => {
-      let cls = '';
-      if (i >= 1 && i <= 4) cls = 'center';
-      else if (i === 5) cls = 'center';
-      return `<td class="${cls}">${c}</td>`;
-    }).join('') + '</tr>';
-  }).join('');
-  const foot = tot ? '<tr class="tot">' + tot.map((c, i) => {
-    let cls = '';
-    if (i >= 1 && i <= 4) cls = 'center';
-    else if (i === 5) cls = 'center';
-    return `<td class="${cls}">${c}</td>`;
-  }).join('') + '</tr>' : '';
+  const head = cols.map((c, i) => `<th class="${i >= 1 ? 'center' : ''}">${esc(c)}</th>`).join('');
+  const body = (filas || []).map(r => '<tr>' + (r || []).map((c, i) => `<td class="${i >= 1 ? 'center' : ''}">${c}</td>`).join('') + '</tr>').join('');
+  const foot = tot ? '<tr class="tot">' + tot.map((c, i) => `<td class="${i >= 1 ? 'center' : ''}">${c}</td>`).join('') + '</tr>' : '';
   return `<div class="card"><h2>${titulo}</h2><div class="wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}${foot}</tbody></table></div></div>`;
 }
 
@@ -272,7 +719,6 @@ function lineaSVG(dias) {
   const y = v => H - P - v * (H - 2 * P);
   let pts = [], marcas = '', textos = '';
   list.forEach((t, i) => {
-    if (!t) return;
     textos += `<text x="${x(i)}" y="${H - 10}" text-anchor="middle">${etiqueta(t.dia)}</text>`;
     if (t.operativo) {
       pts.push(`${x(i)},${y(t.pct || 0)}`);
@@ -293,13 +739,12 @@ function barrasHubSVG(hubs) {
   if (!list.length) return '<div class="aviso">Sin datos por hub.</div>';
   const W = 620, LBL = 150, RIGHT = 60, rowH = 52, top = 34;
   const H = top + list.length * rowH + 10;
-  const max = Math.max(1, ...list.flatMap(h => [h?.flota || 0, h?.asistentes || 0]));
+  const max = Math.max(1, ...list.flatMap(h => [h.flota || 0, h.asistentes || 0]));
   const ancho = W - LBL - RIGHT;
   const w = v => (v / max) * ancho;
   let s = `<rect x="${LBL}" y="6" width="12" height="12" fill="#1f4e78"/><text x="${LBL + 18}" y="16">Q nómina (flota oficial)</text>
-           <rect x="${LBL + 175}" y="6" width="12" height="12" fill="#9e9e9e"/><text x="${LBL + 193}" y="16">Asistentes (query)</text>`;
+           <rect x="${LBL + 175}" y="6" width="12" height="12" fill="#9e9e9e"/><text x="${LBL + 193}" y="16">Asistentes (extracto)</text>`;
   list.forEach((h, i) => {
-    if (!h) return;
     const nombreHub = h.hub || 'NO DECLARADO';
     const flota = h.flota || 0;
     const asistieron = h.asistieron || 0;
@@ -317,26 +762,23 @@ function barrasHubSVG(hubs) {
 }
 
 function renderGlobal() {
-  const d = datosCache;
-  if (!d) return;
-  render(d);
+  if (datosCache) render(datosCache);
 }
 
 function render(d) {
-  if (!d) { $('contenido').innerHTML = '<div class="aviso">No se recibieron datos.</div>'; return; }
-  if (d.error) { $('contenido').innerHTML = '<div class="aviso">' + esc(d.error) + '</div>'; return; }
   if (!$('hub').dataset.ok) {
-    const listaHubs = d.hubs || [];
-    $('hub').innerHTML = ['TODOS', ...listaHubs].map(h => `<option>${esc(h)}</option>`).join('');
+    $('hub').innerHTML = ['TODOS', ...(d.hubs || [])].map(h => `<option>${esc(h)}</option>`).join('');
     $('hub').value = d.hub || 'TODOS';
     $('hub').dataset.ok = '1';
   }
-  if (d.limites) { $('fecha').min = d.limites.min; $('fecha').max = d.limites.max; }
+  if (d.limites) {
+    $('fecha').min = d.limites.min;
+    $('fecha').max = d.limites.max;
+  }
   $('fecha').value = d.fecha || '';
   $('tipoFiltro').value = d.tipoFiltro || 'TODOS';
-  $('titulo').textContent = 'Control Asistencia Operativa';
-  $('estado').textContent = `Fecha: ${formatoFecha(d.fecha)} · Hub: ${d.hub || 'TODOS'} · Filtro: ${d.tipoFiltro || 'TODOS'} · Datos ficticios de demostración · Actualizado: ${d.actualizado || ''}`;
- 
+  $('estado').textContent = `Fecha: ${formatoFecha(d.fecha)} · Hub: ${d.hub || 'TODOS'} · Filtro: ${d.tipoFiltro || 'TODOS'} · Datos ficticios de demostración · ${d.actualizado || ''}`;
+
   const tendencia = d.tendencia || [];
   const ops = tendencia.filter(t => t && t.operativo);
   const sumA = ops.reduce((a, t) => a + (t.asistieron || 0), 0);
@@ -345,19 +787,20 @@ function render(d) {
 
   const selloAutor = `<div class="footer-autor">
     <strong>Desarrollado por Guillermo Malhue Hernández</strong> · Analista Programador &amp; Control Operativo
-    <small>Aplicación Web Full-Stack en Google Apps Script + JavaScript + SVG · Datos ficticios para demostración de portafolio (Propiedad Intelectual Reservada)</small>
+    <small>Adaptación y mejora operativa con datos ficticios de demostración para portafolio</small>
   </div>`;
- 
+
   if (!d.operativo) {
-    $('contenido').innerHTML = '<div class="aviso"><b>NO OP.</b><br>Día sin operación (fin de semana o sin registros en la query).</div>'
+    $('contenido').innerHTML = '<div class="aviso"><b>NO OP.</b><br>Día sin operación en los datos de demostración (prueba entre el 07/12/2026 y el 10/12/2026).</div>'
       + `<div class="fila uno"><div class="card"><h2>Tendencia del % de cumplimiento · Promedio ${pct(promAsist)}</h2>${lineaSVG(tendencia)}</div></div>`
       + selloAutor;
     return;
   }
+
   const k = d.kpi || {};
   const kpis = `<div class="kpis">
     ${kpi('Q NÓMINA', num(k.qNomina), 'couriers válidos', '#1f4e78')}
-    ${kpi('ASISTIERON (QUERY)', num(k.totalAsist), `${num(k.asistieron)} nómina + ${num(k.fuera)} fuera`, '#38761d')}
+    ${kpi('ASISTIERON', num(k.totalAsist), `${num(k.asistieron)} nómina + ${num(k.fuera)} fuera`, '#38761d')}
     ${kpi('AUSENTES TOTALES', num(k.ausentes), `Titulares: ${k.ausentesTitulares || 0} | Barridos: ${k.ausentesBarridos || 0}`, '#cc0000')}
     ${kpi('CUMPLIMIENTO', pct(k.pct), 'asistieron ÷ Q nómina', '#38761d')}
     ${kpi('FUERA DE NÓMINA', num(k.fuera), `de ${num(k.totalAsist)} asistentes`, '#b45f06', 'destacado')}
@@ -365,12 +808,13 @@ function render(d) {
     ${kpi('OS ENTREGADAS', num(k.osTotal), `nómina ${num(k.osNomina)} · fuera ${num(k.osFuera)}`, '#674ea7')}
     ${kpi('OS POR ASISTENTE', k.osPorAsistente || 0, 'OS nómina ÷ asistieron', '#595959')}
   </div>`;
+
   const fila1 = `<div class="fila">
     <div class="card"><h2>Tendencia del % de cumplimiento · Promedio ${pct(promAsist)}</h2>${lineaSVG(tendencia)}</div>
     <div class="card"><h2>Flota oficial vs. asistentes por hub</h2>${barrasHubSVG(d.porHub)}
       <div class="nota">Cumpl. = asistieron en nómina ÷ Q nómina del hub.</div></div>
   </div>`;
- 
+
   const proveedores = d.proveedores || [];
   const provNomina = proveedores.filter(p => p && p.pct !== null);
   const tQ = provNomina.reduce((a, p) => a + (p.q || 0), 0);
@@ -378,17 +822,10 @@ function render(d) {
   const tTit = provNomina.reduce((a, p) => a + (p.titulares || 0), 0);
   const tSpot = provNomina.reduce((a, p) => a + (p.spots || 0), 0);
   const tBar = provNomina.reduce((a, p) => a + (p.barridos || 0), 0);
- 
+
   const prov = tablaProveedor('Cumplimiento por proveedor',
     ['Proveedor', 'Total Q', 'Titular', 'Spots', 'Barrido', '% Cumpl.'],
-    proveedores.map(p => [
-      esc(p.nombre),
-      p.q || '-',
-      p.titulares || 0,
-      p.spots || 0,
-      p.barridos || 0,
-      barraCustom(p.pct)
-    ]),
+    proveedores.map(p => [esc(p.nombre), p.q || '-', p.titulares || 0, p.spots || 0, p.barridos || 0, barraCustom(p.pct)]),
     ['TOTAL', num(tQ), num(tTit), num(tSpot), num(tBar), barraCustom(tQ ? tA / tQ : 0)]
   );
 
@@ -396,36 +833,32 @@ function render(d) {
   if (d.rankingFaltas && d.rankingFaltas.length > 0) {
     const filasRanking = d.rankingFaltas.map(r => `<tr><td>${esc(r.rut)}</td><td>${esc(r.nombre)}</td><td>${esc(r.prov)}</td><td class="num"><span class="neg">${r.faltas} faltas</span></td></tr>`).join('');
     rankingHtml = `<div class="card" style="margin-bottom:18px;">
-      <h2>🏆 Ranking de couriers con más faltas en la semana (Top 5)</h2>
+      <h2>🏆 Ranking de couriers con más faltas en la ventana (Top 5)</h2>
       <div class="wrap"><table><thead><tr><th>RUT</th><th>Nombre</th><th>Proveedor</th><th class="num">Faltas acumuladas</th></tr></thead><tbody>${filasRanking}</tbody></table></div>
     </div>`;
   }
 
-  let alertaHtml = '';
   const rangoActual = $('rangoAlerta') ? $('rangoAlerta').value : 'TODOS';
   const proveedoresFiltrados = (d.alertasProveedores || []).filter(a => {
     const pVal = Math.round((a.pctSemana || 0) * 100);
-    if (rangoActual === '0-49') return pVal >= 0 && pVal <= 49;
+    if (rangoActual === '0-49') return pVal <= 49;
     if (rangoActual === '50-69') return pVal >= 50 && pVal <= 69;
     if (rangoActual === '70-79') return pVal >= 70 && pVal <= 79;
     return true;
   });
 
-  const filasAlerta = proveedoresFiltrados.length > 0 
-    ? proveedoresFiltrados.map((a) => {
-        const reincidencias = a.reincidencias || 1;
-        return `<tr>
-           <td><b>${esc(a.nombre)}</b></td>
-           <td class="center"><span class="badge-reincidente">${reincidencias} ${reincidencias === 1 ? 'semana seguida' : 'semanas seguidas'}</span></td>
-           <td class="center"><span class="neg">${num(a.ausentes)} ausentes</span></td>
-           <td class="num"><span class="neg">${pct(a.pctSemana)}</span></td>
-         </tr>`;
-      }).join('')
-    : `<tr><td colspan="4" class="center" style="padding:15px; color:#595959;">🎉 ¡Excelente noticia! No hay proveedores en este rango para este día. Selecciona "Todos (&lt; 80%)" arriba a la derecha para ver el listado general.</td></tr>`;
+  const filasAlerta = proveedoresFiltrados.length > 0
+    ? proveedoresFiltrados.map(a => `<tr>
+        <td><b>${esc(a.nombre)}</b></td>
+        <td class="center"><span class="badge-reincidente">${a.reincidencias} ${a.reincidencias === 1 ? 'semana' : 'semanas'}</span></td>
+        <td class="center"><span class="neg">${num(a.ausentes)} ausentes</span></td>
+        <td class="num"><span class="neg">${pct(a.pctSemana)}</span></td>
+      </tr>`).join('')
+    : `<tr><td colspan="4" class="center" style="padding:15px; color:#595959;">Sin proveedores bajo el 80% en este rango para el filtro seleccionado.</td></tr>`;
 
-  alertaHtml = `<div class="card" style="margin-bottom:18px; border-left: 4px solid var(--rojo);">
+  const alertaHtml = `<div class="card" style="margin-bottom:18px; border-left: 4px solid var(--rojo);">
     <div class="card-alerta-header">
-      <h2>⚠️ Alerta: Proveedores reincidentes bajo el 80%</h2>
+      <h2>⚠️ Proveedores bajo el 80% en la ventana</h2>
       <select id="rangoAlerta" onchange="renderGlobal()">
         <option value="TODOS" ${rangoActual === 'TODOS' ? 'selected' : ''}>Todos (&lt; 80%)</option>
         <option value="0-49" ${rangoActual === '0-49' ? 'selected' : ''}>0% - 49% (Crítico)</option>
@@ -435,14 +868,7 @@ function render(d) {
     </div>
     <div class="wrap">
       <table>
-        <thead>
-          <tr>
-            <th>Proveedor</th>
-            <th class="center">Historial de Reincidencia</th>
-            <th class="center">Ausencias (Semana)</th>
-            <th class="num">Cumplimiento Semanal</th>
-          </tr>
-        </thead>
+        <thead><tr><th>Proveedor</th><th class="center">Semanas &lt; 80%</th><th class="center">Ausencias</th><th class="num">Cumplimiento</th></tr></thead>
         <tbody>${filasAlerta}</tbody>
       </table>
     </div>
@@ -452,15 +878,17 @@ function render(d) {
   const rutasProd = pr.rutas || [];
   const prod = tablaGeneral(`Productividad por ruta · OS ${num(k.osTotal)} · promedio ${num(pr.promedio)}`,
     ['Ruta', 'Hub', 'RUT courier', 'Nombre', 'OS', 'vs prom.'],
-    rutasProd.map(r => [esc(r.ruta), esc(r.hub), esc(r.rut), esc(r.nombre), num(r.os),
-      pr.promedio ? variacion(r.vsProm) : '-']),
-    ['TOTAL', `${rutasProd.length} rutas`, '', '', num(k.osTotal), '']);
+    rutasProd.map(r => [esc(r.ruta), esc(r.hub), esc(r.rut), esc(r.nombre), num(r.os), pr.promedio ? variacion(r.vsProm) : '-']),
+    ['TOTAL', `${rutasProd.length} rutas`, '', '', num(k.osTotal), '']
+  );
+
   const listaFuera = d.fuera || [];
   const fueraOS = listaFuera.reduce((a, f) => a + (f.os || 0), 0);
   const fuera = tablaGeneral(`Fuera de nómina · ${listaFuera.length} RUT`,
     ['RUT', 'Nombre', 'Hub', 'Rutas', 'OS'],
     listaFuera.map(f => [esc(f.rut), esc(f.nombre), esc(f.hub), esc(f.rutas), num(f.os)]),
-    ['TOTAL', `${listaFuera.length} RUT`, '', '', num(fueraOS)]);
+    ['TOTAL', `${listaFuera.length} RUT`, '', '', num(fueraOS)]
+  );
 
   const todosAusentes = d.ausentes || [];
   const listaAusentesFiltrada = todosAusentes.filter(a => {
@@ -472,21 +900,6 @@ function render(d) {
 
   const aus = tablaAusentesConFiltro(listaAusentesFiltrada, todosAusentes.length);
 
-  const seccionCorreoDemo = `<div class="card card-correo" style="margin-top: 20px; background: #fafafa; border: 1px dashed #b0c4de;">
-    <h2 style="color: var(--azul); margin-bottom: 8px;">📧 Automatización de Reportes (HTML &amp; PDF Adjunto)</h2>
-    <p style="font-size: 11px; color: var(--gris); margin-bottom: 12px;">
-      En el entorno productivo, este módulo genera un resumen ejecutivo HTML o un archivo PDF adjunto con las tablas del día y lo envía vía <b>GmailApp</b>. <i>(Envío bloqueado en esta versión Demo pública).</i>
-    </p>
-    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-      <input type="email" value="reclutador@empresa-demo.cl" disabled style="padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; flex: 1; min-width: 240px; background:#eee; color:#666;">
-      <button onclick="avisoDemoCorreo()" style="background: #8faadc; color: #fff; border: 0; padding: 7px 14px; border-radius: 4px; font-weight: bold; cursor: not-allowed;">Enviar HTML (Demo)</button>
-      <button onclick="avisoDemoCorreo()" style="background: #d99694; color: #fff; border: 0; padding: 7px 14px; border-radius: 4px; font-weight: bold; cursor: not-allowed;">Enviar PDF Adjunto (Demo)</button>
-    </div>
-    <div id="estadoEnvioDemo" style="font-size: 11px; margin-top: 8px; font-weight: bold; color: var(--naranja);"></div>
-  </div>`;
-
-  const notaFinal = `<p class="nota">Asistente = RUT con al menos una ruta con hora de primera gestión en Extracto 1. Trazabilidad = asistentes en nómina ÷ total asistentes en query.</p>`;
-
   $('contenido').innerHTML = kpis
     + fila1
     + `<div class="fila uno">${prov}</div>`
@@ -495,21 +908,14 @@ function render(d) {
     + `<div class="fila uno">${prod}</div>`
     + `<div class="fila uno">${fuera}</div>`
     + `<div class="fila uno">${aus}</div>`
-    + seccionCorreoDemo
-    + notaFinal
+    + `<p class="nota">Demo interactiva con datos ficticios cargados en memoria para visualización en GitHub Pages.</p>`
     + selloAutor;
 }
 
 function tablaAusentesConFiltro(listaFiltrada, totalOriginal) {
   const cols = ['RUT', 'Nombre', 'Hub', 'Clasificación', 'Operación', 'Ruta', 'Proveedor'];
-  
-  const head = cols.map((c, i) => {
-    let cls = '';
-    if (i === 5) cls = 'center';
-    return `<th class="${cls}">${esc(c)}</th>`;
-  }).join('');
-
-  const body = listaFiltrada.length > 0 
+  const head = cols.map((c, i) => `<th class="${i === 5 ? 'center' : ''}">${esc(c)}</th>`).join('');
+  const body = listaFiltrada.length > 0
     ? listaFiltrada.map(a => '<tr>' + [
         `<td>${esc(a.rut)}</td>`,
         `<td>${esc(a.nombre)}</td>`,
@@ -520,7 +926,6 @@ function tablaAusentesConFiltro(listaFiltrada, totalOriginal) {
         `<td>${esc(a.prov)}</td>`
       ].join('') + '</tr>').join('')
     : `<tr><td colspan="7" class="center" style="padding:15px; color:#595959;">No hay registros para este filtro.</td></tr>`;
-  
   const foot = `<tr class="tot"><td>TOTAL</td><td>${listaFiltrada.length} mostrados (de ${totalOriginal})</td><td></td><td></td><td></td><td></td><td></td></tr>`;
 
   return `<div class="card" style="margin-bottom:18px;">
@@ -532,12 +937,7 @@ function tablaAusentesConFiltro(listaFiltrada, totalOriginal) {
         <option value="CON_RUTA" ${filtroRutaEstado === 'CON_RUTA' ? 'selected' : ''}>Con Ruta</option>
       </select>
     </div>
-    <div class="wrap">
-      <table>
-        <thead><tr>${head}</tr></thead>
-        <tbody>${body}${foot}</tbody>
-      </table>
-    </div>
+    <div class="wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}${foot}</tbody></table></div>
   </div>`;
 }
 
@@ -545,13 +945,7 @@ function exportarPDF() {
   window.print();
 }
 
-function avisoDemoCorreo() {
-  const div = $('estadoEnvioDemo');
-  if (div) {
-    div.textContent = '🔒 Envío de correos deshabilitado en modo Demo Portafolio. Puedes usar el botón superior "Imprimir / PDF" para ver la vista de exportación.';
-  }
-}
-
+$('fecha').value = '2026-12-10';
 cargar();
 </script>
 </body>
